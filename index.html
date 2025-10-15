@@ -1,0 +1,712 @@
+<!doctype html>
+<html lang="de">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Self-Assessment KI-Kompetenzen (Prototyp)</title>
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
+  <style>
+    :root {
+      --bg: #f4f7fb;         /* heller Hintergrund mit Blaustich */
+      --surface: #ffffff;    /* Kartenhintergrund */
+      --surface-muted: #e4edf8;
+      --text: #10253f;       /* Primärtext */
+      --text-inverted: #f6f9ff;
+      --muted: #4b6a96;      /* sekundärer Text */
+      --accent: #0057b8;     /* Logo-Blau */
+      --accent-2: #00a0e6;   /* Helles Blau */
+      --accent-soft: #d8e7fb;
+      --warn: #f7b500;       /* Hinweis (gelb) */
+      --danger: #c74343;     /* Rot */
+      --ok: #1f8f66;         /* Grün */
+      --border: #c4d5ea;
+      --radius: 16px;
+    }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, Segoe UI, Roboto, Helvetica, Arial, "Apple Color Emoji", "Segoe UI Emoji";
+      background: linear-gradient(180deg, rgba(0,87,184,0.15), transparent 45%), var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .container { max-width: 960px; margin: 0 auto; padding: 24px; }
+    h1 { font-size: 1.7rem; margin: 0 0 6px; }
+    .sub { color: var(--muted); margin: 0 0 12px; }
+    .pill {
+      display: inline-flex; align-items: center; gap: 8px; font-weight: 600; font-size: 0.9rem;
+      background: var(--accent-soft); color: var(--accent); border: 1px solid #b2c9ec;
+      padding: 6px 10px; border-radius: 999px;
+    }
+    header.card .pill {
+      background: rgba(255,255,255,0.18);
+      color: var(--text-inverted);
+      border: 1px solid rgba(255,255,255,0.4);
+    }
+    .grid { display: grid; grid-template-columns: 1fr; gap: 16px; }
+    @media (min-width: 900px){ .grid-2 { grid-template-columns: 1fr 1fr; } }
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+      box-shadow: 0 18px 40px rgba(15,47,87,0.12);
+      color: var(--text);
+    }
+    header.card {
+      background: linear-gradient(135deg, #004081 0%, #0057b8 60%, #00a0e6 100%);
+      border: 1px solid rgba(255,255,255,0.2);
+      color: var(--text-inverted);
+      margin: 24px 0;
+      padding: 28px;
+      box-shadow: 0 24px 50px rgba(0,45,90,0.45);
+    }
+    header.card .sub { color: rgba(246,249,255,0.85); }
+    header.card .muted { color: rgba(246,249,255,0.75); }
+    .muted { color: var(--muted); }
+    .btn {
+      cursor: pointer; border: 0; border-radius: 12px; padding: 12px 16px; font-weight: 700;
+      background: linear-gradient(90deg, var(--accent), var(--accent-2)); color: var(--text-inverted);
+      box-shadow: 0 12px 28px rgba(0,87,184,0.3), 0 4px 10px rgba(0,160,230,0.22);
+      transition: transform .08s ease, filter .2s ease;
+    }
+    .btn:hover { transform: translateY(-1px); filter: brightness(1.05); }
+    .btn.secondary { background: var(--surface-muted); color: var(--text); border: 1px solid var(--border); box-shadow: none; }
+    .btn.ghost { background: transparent; color: var(--accent); border: 1px dashed rgba(0,87,184,0.45); }
+    .row { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+    .divider { height: 1px; background: var(--border); margin: 16px 0; border: 0; }
+    .likert { display: grid; grid-template-columns: 1fr auto; gap: 8px; align-items: center; }
+    .scale { display: grid; grid-auto-flow: column; gap: 6px; }
+    .scale label { font-size: .9rem; color: var(--muted); text-align: center; position: relative; display: inline-grid; place-items: center; }
+    .scale input { appearance: none; width: 40px; height: 36px; border-radius: 10px; border: 1px solid var(--border);
+      background: var(--surface-muted); position: relative; cursor: pointer; }
+    .scale input:checked { outline: 3px solid var(--accent); background: rgba(0,160,230,0.18); }
+    /* Nummer im Kästchen + Tooltip */
+    .scale label .num {
+      position: absolute;
+      pointer-events: none;
+      font-size: .85rem;
+      color: var(--muted);
+      user-select: none;
+    }
+    .scale input:checked ~ .num {
+      color: var(--accent);
+      font-weight: 700;
+    }
+    .how-it-works ol > li {
+      margin-bottom: 1rem;
+      line-height: 1.6;
+    }
+    .how-it-works ul > li {
+      margin-bottom: 0.25rem;
+    }
+    /* Tooltip (hover/focus) */
+    .scale label .tip {
+      position: absolute;
+      bottom: 100%;
+      left: 50%;
+      transform: translate(-50%, -6px);
+      background: #10253f;
+      color: #fff;
+      padding: 4px 8px;
+      border-radius: 8px;
+      font-size: .8rem;
+      white-space: nowrap;
+      box-shadow: 0 8px 18px rgba(0,0,0,.18);
+      opacity: 0;
+      pointer-events: none;
+      transition: opacity .15s ease, transform .15s ease;
+      z-index: 2;
+    }
+    .scale label:focus-within .tip,
+    .scale label:hover .tip {
+      opacity: 1;
+      transform: translate(-50%, -12px);
+    }
+    .domain-help {
+      margin: 6px 0 4px;
+    }
+    .domain-help > summary {
+      cursor: pointer;
+      list-style: none;
+      font-weight: 600;
+      color: var(--accent);
+    }
+    .domain-help > summary::-webkit-details-marker { display: none; }
+    .domain-help[open] > summary { color: var(--text); }
+    .q { font-weight: 600; }
+    .sticky-footer { position: sticky; bottom: 0; padding: 12px 0; background: linear-gradient(180deg, rgba(244,247,251,0), rgba(244,247,251,0.82) 60%, rgba(244,247,251,0.95)); backdrop-filter: blur(6px); }
+    .badge { font-size: .85rem; padding: 4px 8px; border-radius: 999px; border: 1px solid var(--border); color: var(--muted); background: var(--surface-muted); }
+    .kbd { font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", "Courier New", monospace; font-size: .9rem; padding: 2px 6px; border-radius: 6px; background: var(--surface-muted); border:1px solid var(--border); color: var(--accent); }
+    .sr-only { position: absolute; width:1px; height:1px; padding:0; margin:-1px; overflow:hidden; clip:rect(0,0,0,0); white-space:nowrap; border:0; }
+    header.card .row + .how-it-works { margin-top: 24px; }
+    #levelTable .card p { font-size: 1rem; line-height: 1.6; color: var(--text); }
+    #levelTable .badge { font-weight: 600; }
+    .card.accented { border-left: 6px solid var(--border); }
+    .badge.tinted { background: rgba(0,0,0,0.03); }
+    .color-dot {
+      display:inline-block;
+      width:12px;
+      height:12px;
+      border-radius:50%;
+      flex-shrink:0;
+      border:1px solid rgba(0,0,0,0.15);
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <header class="card" id="intro">
+      <p class="pill">Selbsteinschätzung für Lehrkräfte · Datenschutzkonform · Keine Anmeldung erforderlich</p>
+      <h1>KI-Kompetenzen einschätzen – Stärken erkennen, Weiterentwicklung planen</h1>
+      <p class="sub">
+        Dieses Self-Assessment unterstützt Lehrkräfte dabei, ihre Kompetenzen im Umgang mit Künstlicher Intelligenz (KI) einzuschätzen.
+        In sechs Kompetenzbereichen – von theoretischem Wissen und rechtlich-ethischen Fragen bis hin zu pädagogischem Einsatz, Reflexion und technischer Anwendung –
+        bewerten Sie kurze Aussagen auf einer 5-stufigen Skala.
+        Alle Angaben bleiben ausschließlich lokal auf Ihrem Gerät gespeichert; es werden keine personenbezogenen Daten erhoben oder übertragen.
+      </p>
+      <div class="row">
+        <button class="btn" id="startBtn" aria-describedby="hint1" aria-label="Selbsteinschätzung starten">Selbsteinschätzung starten</button>
+        <button class="btn secondary" id="prefillBtn" aria-label="Beispiel-Durchlauf ansehen">Beispiel-Durchlauf ansehen</button>
+        <span id="hint1" class="muted">Dauer: ca. 5 Minuten</span>
+      </div>
+      <section class="how-it-works mt-4">
+        <div class="card card--subtle">
+          <h2 class="text-lg font-semibold mb-2">🧭 So funktioniert das Self-Assessment</h2>
+          <ol class="list-decimal pl-5 space-y-2">
+            <li>
+              <strong>Starten:</strong>
+              Klicken Sie auf <strong>„Selbsteinschätzung starten“</strong>, um den Fragebogen zu öffnen.
+              Alternativ können Sie über <strong>„Beispiel-Durchlauf ansehen“</strong> eine automatisch ausgefüllte Demo anzeigen lassen.
+            </li>
+            <li>
+              <strong>Bewerten:</strong>
+              Sie beantworten kurze Aussagen zu <strong>sechs Kompetenzbereichen</strong> – von theoretischem Wissen und rechtlich-ethischen Fragen bis hin zu pädagogischem Einsatz, Reflexion, technischer Anwendung und professioneller Weiterentwicklung.
+              Wählen Sie für jede Aussage einen Wert auf der <strong>Skala von 1 bis 5</strong>:
+              <ul class="list-disc pl-5 mt-2">
+                <li><strong>1</strong> = trifft nicht zu</li>
+                <li><strong>2</strong> = trifft eher nicht zu</li>
+                <li><strong>3</strong> = teils/teils</li>
+                <li><strong>4</strong> = trifft eher zu</li>
+                <li><strong>5</strong> = trifft völlig zu</li>
+              </ul>
+              Sie können Ihre Auswahl jederzeit ändern, bevor Sie fortfahren.
+            </li>
+            <li>
+              <strong>Ergebnis anzeigen:</strong>
+              Klicken Sie anschließend auf <strong>„Ergebnis anzeigen“</strong>.
+              Das Tool berechnet automatisch Durchschnittswerte und ordnet diese den <strong>DigCompEdu-Niveaustufen (A1–C2)</strong> zu.
+            </li>
+            <li>
+              <strong>Profil ansehen:</strong>
+              Ihr Ergebnis erscheint als <strong>Balkendiagramm</strong> mit einem <strong>Kurzfeedback</strong> zu jedem Kompetenzbereich.
+              Sie können danach zwischen <strong>„Zurück zum Fragebogen“</strong>, <strong>„PDF exportieren“</strong> oder <strong>„Zurücksetzen“</strong> wählen.
+            </li>
+            <li>
+              <strong>Datenschutz:</strong>
+              Alle Angaben bleiben <strong>lokal in Ihrem Browser (Session Storage)</strong> gespeichert.
+              Es findet <strong>kein Tracking, keine Datenspeicherung und keine Anmeldung</strong> statt.
+            </li>
+            <li>
+              <strong>Tipp:</strong>
+              Die Selbsteinschätzung dauert etwa <strong>5–7 Minuten</strong> und kann jederzeit unterbrochen oder neu gestartet werden.
+            </li>
+          </ol>
+          <p class="text-sm text-muted mt-3" aria-live="polite">
+            Hinweis: Dieses Angebot richtet sich an Lehrkräfte im Land Bremen. Die Nutzung ist unverbindlich und ohne Anmeldung möglich.
+          </p>
+        </div>
+      </section>
+      <p class="text-xs text-muted mt-2">
+        In Kooperation mit dem <strong>Digital Impact Lab Bremen</strong> und der
+        <strong>Senatorin für Kinder und Bildung (Referat 10)</strong>.
+      </p>
+    </header>
+
+    <main class="grid" id="formArea" hidden>
+      <!-- Fragebogen-Karten werden per JS injiziert -->
+    </main>
+
+    <section class="card" id="results" hidden>
+      <div class="row" style="justify-content: space-between; align-items: center;">
+        <h2 style="margin:0">Ergebnisse & Feedback</h2>
+        <span class="badge">Mapping: Mittelwert → DigCompEdu (A1–C2)</span>
+      </div>
+      <hr class="divider" />
+      <canvas id="chart" aria-label="Kompetenzprofil Balkendiagramm" role="img"></canvas>
+      <div id="levelTable" class="grid" style="margin-top:16px"></div>
+      <div class="sticky-footer">
+        <div class="row">
+          <button class="btn secondary" id="backBtn">Zurück zum Fragebogen</button>
+          <button class="btn" id="exportBtn" title="PDF‑Export (Prototyp)">PDF exportieren (Prototyp)</button>
+          <button class="btn ghost" id="resetBtn" title="Alle Eingaben löschen">Zurücksetzen</button>
+          <span class="muted">Hinweis: Exportfunktion als Platzhalter implementiert.</span>
+        </div>
+      </div>
+    </section>
+
+  </div>
+
+  <script>
+    // === Datenmodell: Dimensionen & Items (aus Kap. 4.2 / 6.2) ===
+    const DIMENSIONS = [
+      { key: 'TK', title: 'Theoretisches Wissen über KI', color: '#0A6ED1', items: [
+        'Ich kann in einfachen Worten erklären, wie Daten und Training die Ergebnisse eines KI‑Modells prägen.',
+        'Ich kenne typische Grenzen generativer KI (z.\u00B7B. Halluzinationen, verzerrte Daten, Veraltetes).',
+        'Ich kann grundlegende KI‑Begriffe (Modell, Prompt, Metrik) alltagstauglich erklären.'
+      ]},
+      { key: 'LE', title: 'Rechtlich‑ethische Kompetenz', color: '#E37222', items: [
+        'Ich weiß, worauf ich beim Datenschutz im Unterricht mit KI achten muss (z.\u00B7B. keine PersDaten eingeben).',
+        'Ich dokumentiere KI‑Einsatz transparent (Tool, Prompt, Datum) und beachte Urheberrecht/Quellen.',
+        'Ich kann Anwendungen hins. Fairness/Transparenz einschätzen und Bedenken begründen.'
+      ]},
+      { key: 'PD', title: 'Pädagogisch‑didaktische Kompetenz', color: '#2E7D32', items: [
+        'Ich wähle KI‑Szenarien passend zu Lernzielen und Fachkontext aus.',
+        'Ich nutze KI zur Differenzierung/Inklusion (z.\u00B7B. Sprachvereinfachung, Varianten).',
+        'Ich plane, wie Lernende KI sinnvoll und reflektiert einsetzen (Aufgaben, Regeln, Reflexion).'
+      ]},
+      { key: 'RE', title: 'Reflexive & evaluative Kompetenz', color: '#7B61FF', items: [
+        'Ich prüfe KI‑Ausgaben systematisch (Faktencheck, Quellen, Bias).',
+        'Ich entscheide transparent, ob KI‑Ergebnisse übernommen, überarbeitet oder verworfen werden.',
+        'Ich kann die Zuverlässigkeit von KI‑Texten gegenüber Fachquellen begründen.'
+      ]},
+      { key: 'TM', title: 'Technisch‑methodische Kompetenz', color: '#00838F', items: [
+        'Ich formuliere klare Prompts und verbessere Ergebnisse iterativ.',
+        'Ich finde und nutze geeignete (ggf. schul-/landesweite) Tools sicher.',
+        'Ich kenne Risiken/Limits (z.\u00B7B. Datenabfluss) und richte mein Handeln danach aus.'
+      ]},
+      { key: 'OP', title: 'Fortlaufende Professionalisierung', color: '#C62828', items: [
+        'Ich informiere mich regelmäßig zu KI in Bildung, Recht und Praxis.',
+        'Ich tausche mich mit Kolleg:innen zu Erfahrungen und Beispielen aus.',
+        'Ich plane meine Weiterqualifizierung gezielt (Ziele, Formate, Nachweise).'
+      ]}
+    ];
+
+    const DOMAIN_DESCRIPTIONS = {
+      TK: "Grundideen von KI verstehen: Was sind Modelle, Daten, Trainingsfehler? Wo liegen Grenzen (z. B. Halluzinationen)?",
+      LE: "KI verantwortungsvoll einsetzen: Datenschutz, Urheberrecht, Fairness, Transparenz – und was das für Schule heißt.",
+      PD: "KI didaktisch sinnvoll nutzen: Lernziele im Blick, passende Szenarien auswählen, inklusiv und differenziert gestalten.",
+      RE: "KI-Ergebnisse prüfen und reflektieren: Quellen checken, Bias erkennen, Annahmen hinterfragen, Wirkung bewerten.",
+      TM: "Tools praktisch bedienen: gute Prompts, iterieren, passende Funktionen kennen – inkl. Schul-/Landeslösungen.",
+      OP: "Dranbleiben: Entwicklungen verfolgen, sich austauschen, Fortbildungen planen und dokumentieren."
+    };
+
+    const SCALE_DESC = {
+      1: 'trifft nicht zu',
+      2: 'trifft eher nicht zu',
+      3: 'teils/teils',
+      4: 'trifft eher zu',
+      5: 'trifft völlig zu'
+    };
+
+    // Likert Optionen 1..5
+    const SCALE = [1,2,3,4,5];
+
+    const formArea = document.getElementById('formArea');
+    const results = document.getElementById('results');
+    const startBtn = document.getElementById('startBtn');
+    const prefillBtn = document.getElementById('prefillBtn');
+    const resetBtn = document.getElementById('resetBtn');
+    const backBtn = document.getElementById('backBtn');
+    const exportBtn = document.getElementById('exportBtn');
+
+    let chart; // Chart.js Instanz
+
+    // Schwellenwerte → DigCompEdu A1..C2 (linear, Prototyp)
+    function toLevel(avg){
+      if (avg < 1.9) return { code:'A1', label:'Einsteiger/in' };
+      if (avg < 2.6) return { code:'A2', label:'Entdecker/in' };
+      if (avg < 3.3) return { code:'B1', label:'Insider/in' };
+      if (avg < 4.0) return { code:'B2', label:'Expert/in' };
+      if (avg < 4.6) return { code:'C1', label:'Leader/in' };
+      return { code:'C2', label:'Vorreiter/in' };
+    }
+
+    // Domänenspezifische Bedeutung je Level (A1–C2) pro Kompetenzdomäne
+    const LEVEL_DOMAIN = {
+      TK: {
+        A1: 'Grundbegriffe von KI/ML sind kaum vertraut; Grenzen (z. B. Halluzinationen) noch unklar.',
+        A2: 'Zentrale Konzepte sind bekannt; Beispiele können benannt werden, Erklärungen noch unsicher.',
+        B1: 'Grundprinzipien, Datenbasis und typische Fehler sind verständlich und vermittelbar.',
+        B2: 'Zusammenhänge und Grenzen werden sicher erklärt; Beispiele werden passend ausgewählt.',
+        C1: 'Kolleg:innen werden bei KI-Grundlagen unterstützt; gemeinsame Begriffsstandards entstehen.',
+        C2: 'Schulweite Orientierung zu KI-Grundlagen wird mitentwickelt und weiterentwickelt.'
+      },
+      LE: {
+        A1: 'Recht/Datenschutz sind noch diffus; Risiken werden eher vermieden als begründet adressiert.',
+        A2: 'Kernpunkte (z. B. keine personenbezogenen Daten) sind bekannt; Doku teils vorhanden.',
+        B1: 'Einsatz wird dokumentiert; Datenschutz/Urheberrecht werden in typischen Situationen beachtet.',
+        B2: 'Einsatz ist rechtlich-ethisch sicher; Transparenz/Fairness werden aktiv berücksichtigt.',
+        C1: 'Leitlinien/Vorlagen werden mitgestaltet; Kollegium wird beraten.',
+        C2: 'Schulweite Verfahren und Standards werden etabliert und evaluiert.'
+      },
+      PD: {
+        A1: 'Lernzielbezug ist unklar; KI wird selten und unsystematisch eingesetzt.',
+        A2: 'Erste passende Szenarien werden ausprobiert; Differenzierung beginnt.',
+        B1: 'KI wird lernzielorientiert genutzt; Aufgaben werden angepasst und reflektiert.',
+        B2: 'Szenarien werden gezielt ausgewählt/differenziert; Wirksamkeit wird geprüft und verbessert.',
+        C1: 'Curriculare Einbindung und Materialien werden für das Kollegium aufbereitet.',
+        C2: 'Innovative Formate werden pilotiert, evaluiert und skaliert.'
+      },
+      RE: {
+        A1: 'Prüfung von KI-Ergebnissen erfolgt unregelmäßig; Qualitätskriterien fehlen.',
+        A2: 'Es gibt einfache Checks (Quelle/Datum); Bias wird teils beachtet.',
+        B1: 'Systematische Prüfung; Entscheidungen (übernehmen/überarbeiten/verwerfen) sind begründet.',
+        B2: 'Qualität, Bias und Wirkung werden routiniert geprüft und dokumentiert.',
+        C1: 'Gemeinsame Qualitätskriterien werden eingeführt und im Kollegium genutzt.',
+        C2: 'Evaluation und Weiterentwicklung der Kriterien erfolgt kontinuierlich.'
+      },
+      TM: {
+        A1: 'Bedienung unsicher; Prompts und Tools werden zögerlich genutzt.',
+        A2: 'Grundfunktionen sind bekannt; erste Prompt-Muster werden ausprobiert.',
+        B1: 'Tools werden sicher bedient; Prompts werden gezielt variiert/iteriert.',
+        B2: 'Toolauswahl ist begründet; Risiken werden aktiv gemanagt (z. B. Datenabfluss).',
+        C1: 'Guides/Vorlagen entstehen und werden im Kollegium geteilt.',
+        C2: 'Toollandschaft/Standards werden mitgestaltet; Kollegium wird geschult.'
+      },
+      OP: {
+        A1: 'Aktualisierung sporadisch; Fortbildung ist noch nicht geplant.',
+        A2: 'Erste Informationsquellen/Angebote werden genutzt.',
+        B1: 'Regelmäßige Information, Austausch und dokumentierte Fortbildungen.',
+        B2: 'Gezielte Entwicklungsziele und Formate; Erfahrungen werden geteilt.',
+        C1: 'Kollegiale Lernsettings werden initiiert/begleitet.',
+        C2: 'Schulentwicklung mit KI wird aktiv vorangetrieben und sichtbar gemacht.'
+      }
+    };
+
+    function hexToRgb(hex){
+      const normalized = hex.replace('#', '');
+      const bigint = parseInt(normalized, 16);
+      return {
+        r: (bigint >> 16) & 255,
+        g: (bigint >> 8) & 255,
+        b: bigint & 255
+      };
+    }
+
+    function renderForm(){
+      formArea.innerHTML = '';
+      DIMENSIONS.forEach((dim, dIndex) => {
+        const card = document.createElement('section');
+        card.className = 'card';
+        card.innerHTML = `
+          <div class="row" style="justify-content: space-between; align-items: baseline;">
+            <h2 style="margin:0; display:flex; align-items:center; gap:8px;">
+              <span class="color-dot" style="background:${dim.color}"></span>
+              ${dIndex+1}. ${dim.title}
+            </h2>
+            <span class="badge">${dim.items.length} Items · 1 (trifft nicht zu) — 5 (trifft völlig zu)</span>
+          </div>
+          <details class="domain-help">
+            <summary>Kurz erklärt</summary>
+            <p class="muted" style="margin:8px 0 0">${DOMAIN_DESCRIPTIONS[dim.key]}</p>
+          </details>
+          <small class="muted">Wählen Sie pro Aussage einen Wert von 1–5 (1 = trifft nicht zu, 2 = trifft eher nicht zu, 3 = teils/teils, 4 = trifft eher zu, 5 = trifft völlig zu).</small>
+          <hr class="divider" />
+          <div class="grid">
+            ${dim.items.map((q, i) => `
+              <div class="likert" role="group" aria-labelledby="${dim.key}-q${i}">
+                <div class="q" id="${dim.key}-q${i}">${q}</div>
+                <div class="scale">${SCALE.map(v => `
+                  <label>
+                    <input
+                      type="radio"
+                      name="${dim.key}-${i}"
+                      value="${v}"
+                      aria-label="Wert ${v} – ${SCALE_DESC[v]}"
+                      title="${v} = ${SCALE_DESC[v]}"
+                    />
+                    <span class="num">${v}</span>
+                    <span class="tip" role="tooltip">${v} · ${SCALE_DESC[v]}</span>
+                  </label>
+                `).join('')}</div>
+              </div>
+            `).join('')}
+          </div>
+        `;
+        formArea.appendChild(card);
+      });
+
+      const submitCard = document.createElement('section');
+      submitCard.className = 'card';
+      submitCard.innerHTML = `
+        <div class="row" style="justify-content: space-between; align-items: center;">
+          <div>
+            <h3 style="margin:0 0 4px">Auswertung</h3>
+            <p class="muted" style="margin:0">Ihre Angaben werden lokal ausgewertet und nicht gespeichert.</p>
+          </div>
+          <div class="row">
+            <button class="btn secondary" id="saveDraftBtn" title="Zwischenspeichern im Browser (Session)">Zwischenspeichern</button>
+            <button class="btn" id="submitBtn">Ergebnis anzeigen</button>
+          </div>
+        </div>
+      `;
+      formArea.appendChild(submitCard);
+
+      // Event Binding
+      document.getElementById('submitBtn').addEventListener('click', handleSubmit);
+      document.getElementById('saveDraftBtn').addEventListener('click', saveDraft);
+
+      // ggf. Entwurf laden
+      loadDraft();
+    }
+
+    function collectResponses(){
+      const responses = {};
+      DIMENSIONS.forEach(dim => {
+        responses[dim.key] = dim.items.map((_, i) => {
+          const nodeList = document.querySelectorAll(`input[name="${dim.key}-${i}"]`);
+          let val = null;
+          nodeList.forEach(n => { if(n.checked) val = Number(n.value); });
+          return val; // kann null sein
+        });
+      });
+      return responses;
+    }
+
+    function validate(responses){
+      const missing = [];
+      DIMENSIONS.forEach(dim => {
+        responses[dim.key].forEach((v, i) => { if(v == null) missing.push(`${dim.key}-${i}`); });
+      });
+      return missing;
+    }
+
+    function computeAverages(responses){
+      const avgs = {};
+      DIMENSIONS.forEach(dim => {
+        const vals = responses[dim.key].filter(v => v != null);
+        const mean = vals.reduce((a,b)=>a+b,0) / vals.length;
+        avgs[dim.key] = Number(mean.toFixed(2));
+      });
+      return avgs;
+    }
+
+    function handleSubmit(){
+      const responses = collectResponses();
+      const missing = validate(responses);
+      if(missing.length){
+        alert('Bitte beantworten Sie alle Items, bevor Sie fortfahren.');
+        return;
+      }
+      sessionStorage.setItem('sa.responses', JSON.stringify(responses));
+      const avgs = computeAverages(responses);
+      sessionStorage.setItem('sa.avgs', JSON.stringify(avgs));
+      showResults(avgs);
+    }
+
+    function showResults(avgs){
+      document.getElementById('intro').hidden = true;
+      formArea.hidden = true;
+      results.hidden = false;
+
+      const labels = DIMENSIONS.map(d => d.title);
+      const data = DIMENSIONS.map(d => avgs[d.key]);
+      const colors = DIMENSIONS.map(d => d.color);
+
+      const ctx = document.getElementById('chart');
+      if(chart) chart.destroy();
+      chart = new Chart(ctx, {
+        type: 'bar',
+        data: {
+          labels,
+          datasets: [{
+            label: 'Mittelwert (1–5)',
+            data,
+            backgroundColor: colors.map(c => `${c}66`), // CSS Hex + Alpha (~40 %) für kräftigere Balken
+            borderColor: colors,
+            borderWidth: 3,
+          }]
+        },
+        options: {
+          animation: { duration: 600 },
+          scales: {
+            y: { min: 1, max: 5, ticks: { stepSize: 1 }, grid: { color: 'rgba(0,0,0,0.06)' } },
+            x: { grid: { display: false } }
+          },
+          plugins: {
+            legend: { display: false },
+            tooltip: { callbacks: { label: (ctx) => `\uD83D\uDCC8 ${ctx.raw}` } }
+          }
+        }
+      });
+
+      // Level-Table + Feedback
+      const levelTable = document.getElementById('levelTable');
+      levelTable.innerHTML = '';
+      DIMENSIONS.forEach(d => {
+        const avg = avgs[d.key];
+        const level = toLevel(avg);
+        const box = document.createElement('div');
+        const borderStyle = `border-left: 6px solid ${d.color};`;
+        box.className = 'card accented';
+        box.setAttribute('style', borderStyle);
+        box.innerHTML = `
+          <div class="row" style="justify-content: space-between; align-items: baseline;">
+            <h3 style="margin:0; display:flex; align-items:center; gap:8px;">
+              <span class="color-dot" style="background:${d.color}"></span>
+              ${d.title}
+            </h3>
+            <span class="badge tinted" style="border-color:${d.color}; color:${d.color};">
+              <strong>${level.code}</strong> · ${level.label} · MW ${avg}
+            </span>
+          </div>
+          <p class="muted" style="margin:12px 0 0; font-size:1rem;">
+            ${LEVEL_DOMAIN[d.key][level.code]}
+          </p>
+        `;
+        levelTable.appendChild(box);
+      });
+
+      // Automatisch zum Diagramm scrollen, sobald die Ergebnisse sichtbar sind
+      const chartEl = document.getElementById('chart');
+      if (chartEl) {
+        requestAnimationFrame(() => {
+          chartEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        });
+      }
+    }
+
+    function saveDraft(){
+      const responses = collectResponses();
+      sessionStorage.setItem('sa.responses', JSON.stringify(responses));
+      alert('Zwischenstand lokal gespeichert (Session Storage).');
+    }
+
+    function loadDraft(){
+      const raw = sessionStorage.getItem('sa.responses');
+      if(!raw) return;
+      try {
+        const responses = JSON.parse(raw);
+        DIMENSIONS.forEach(dim => {
+          responses[dim.key].forEach((v,i)=>{
+            if(v==null) return;
+            const input = document.querySelector(`input[name="${dim.key}-${i}"][value="${v}"]`);
+            if(input) input.checked = true;
+          });
+        });
+      } catch(e){ /* noop */ }
+    }
+
+    function resetAll(){
+      sessionStorage.removeItem('sa.responses');
+      sessionStorage.removeItem('sa.avgs');
+      location.reload();
+    }
+
+    function exportToPdf(){
+      const avgsRaw = sessionStorage.getItem('sa.avgs');
+      if(!avgsRaw){
+        alert('Bitte zeigen Sie zuerst die Ergebnisse an.');
+        return;
+      }
+      if(!window.jspdf || !window.jspdf.jsPDF){
+        alert('PDF-Export momentan nicht verfügbar.');
+        return;
+      }
+
+      const { jsPDF } = window.jspdf;
+      const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+      const createdAt = new Date().toLocaleString('de-DE', { dateStyle: 'long', timeStyle: 'short' });
+
+      doc.setFont('helvetica', 'bold');
+      doc.setFontSize(16);
+      doc.text('Self-Assessment KI-Kompetenzen', 14, 18);
+
+      doc.setFont('helvetica', 'normal');
+      doc.setFontSize(11);
+      doc.text(`Erstellt am: ${createdAt}`, 14, 26);
+      doc.text('Hinweis: Export erfolgt lokal – keine Datenübertragung.', 14, 32);
+
+      let y = 42;
+
+      if(chart && chart.canvas){
+        const img = chart.toBase64Image('image/png', 1);
+        const canvas = chart.canvas;
+        const width = 180;
+        const height = Math.min(110, width * (canvas.height / canvas.width));
+        doc.addImage(img, 'PNG', 14, y, width, height);
+        y += height + 10;
+      }
+
+      const avgs = JSON.parse(avgsRaw);
+      const sections = DIMENSIONS.map(d => ({
+        ...d,
+        avg: avgs[d.key],
+        level: toLevel(avgs[d.key])
+      })).filter(section => section.avg != null);
+
+      sections.forEach(section => {
+        if(y > 260){
+          doc.addPage();
+          y = 18;
+        }
+
+        const rgb = hexToRgb(section.color);
+        doc.setTextColor(rgb.r, rgb.g, rgb.b);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(13);
+        doc.text(section.title, 14, y);
+
+        doc.setFont('helvetica', 'normal');
+        doc.setFontSize(11);
+        const avgText = `Level ${section.level.code} · ${section.level.label} · Mittelwert ${section.avg.toFixed(2)}`;
+        doc.text(avgText, 14, y + 6);
+
+        const desc = LEVEL_DOMAIN[section.key][section.level.code];
+        const descLines = doc.splitTextToSize(desc, 180);
+        const lineHeight = 5;
+        descLines.forEach((line, idx) => {
+          doc.text(line, 14, y + 12 + idx * lineHeight);
+        });
+
+        y += 12 + descLines.length * lineHeight + 8;
+        doc.setTextColor(0,0,0);
+      });
+
+      doc.save('ki-self-assessment.pdf');
+    }
+
+    // Navigation
+    startBtn.addEventListener('click', () => {
+      document.getElementById('intro').hidden = true;
+      formArea.hidden = false;
+      results.hidden = true;
+      renderForm();
+      window.scrollTo({ top: formArea.offsetTop - 8, behavior: 'smooth' });
+    });
+    prefillBtn.addEventListener('click', () => {
+      // Demo: halbhohe Werte mit leichter Variation
+      renderForm();
+      DIMENSIONS.forEach(dim => {
+        dim.items.forEach((_,i)=>{
+          const val = Math.min(5, Math.max(1, Math.round(2.5 + (Math.random()*2))));
+          const input = document.querySelector(`input[name="${dim.key}-${i}"][value="${val}"]`);
+          if(input) input.checked = true;
+        });
+      });
+      formArea.hidden = false;
+      document.getElementById('intro').hidden = true;
+    });
+    resetBtn.addEventListener('click', resetAll);
+    backBtn.addEventListener('click', () => {
+      results.hidden = true;
+      formArea.hidden = false;
+      window.scrollTo({ top: formArea.offsetTop - 8, behavior: 'smooth' });
+    });
+    exportBtn.addEventListener('click', exportToPdf);
+
+    // Direkte Wiederaufnahme (falls Session vorhanden)
+    (function resume(){
+      const avgs = sessionStorage.getItem('sa.avgs');
+      const responses = sessionStorage.getItem('sa.responses');
+      if(avgs){ showResults(JSON.parse(avgs)); return; }
+      if(responses){ renderForm(); formArea.hidden = false; document.getElementById('intro').hidden = true; }
+    })();
+  </script>
+</body>
+</html>
